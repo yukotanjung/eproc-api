@@ -1,0 +1,251 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\ProcurementMethodStage;
+use App\Models\ProcurementStage;
+use App\Support\ProcurementStageRegistry;
+use Illuminate\Database\Seeder;
+
+class ProcurementStageSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $definitions = [
+            [
+                'code'                  => 'pengumuman',
+                'name'                  => 'Pengumuman',
+                'process_key'           => 'stage.announcement',
+                'default_duration_days' => 7,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_CALENDAR,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pendaftaran',
+                'name'                  => 'Pendaftaran',
+                'process_key'           => 'stage.registration',
+                'default_duration_days' => 7,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_CALENDAR,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pendaftaran_pengambilan_dokumen_kualifikasi',
+                'name'                  => 'Pendaftaran & Pengambilan Dokumen Kualifikasi',
+                'process_key'           => 'stage.registration',
+                'default_duration_days' => 5,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_CALENDAR,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pemasukan_dokumen_kualifikasi',
+                'name'                  => 'Pemasukan Dokumen Kualifikasi',
+                'process_key'           => 'stage.prequalification_submission',
+                'default_duration_days' => 3,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => true,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pengembalian_dokumen_kualifikasi',
+                'name'                  => 'Pengembalian Dokumen Kualifikasi',
+                'process_key'           => 'stage.prequalification_submission',
+                'default_duration_days' => 7,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => true,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'evaluasi_kualifikasi',
+                'name'                  => 'Evaluasi & Hasil Kualifikasi',
+                'process_key'           => 'stage.prequalification_evaluation',
+                'default_duration_days' => 2,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'hasil_evaluasi_kualifikasi',
+                'name'                  => 'Hasil Evaluasi Kualifikasi',
+                'process_key'           => 'stage.prequalification_evaluation',
+                'default_duration_days' => 3,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_CALENDAR,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'aanwijzing',
+                'name'                  => 'Pemberian Penjelasan (Aanwijzing)',
+                'process_key'           => 'stage.aanwijzing',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'berita_acara_aanwijzing',
+                'name'                  => 'Upload Berita Acara Pemberian Penjelasan Pekerjaan (Aanwijzing)',
+                'process_key'           => 'stage.aanwijzing_minutes',
+                'default_duration_days' => 2,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_CALENDAR,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pemasukan_penawaran',
+                'name'                  => 'Pemasukan Penawaran',
+                'process_key'           => 'stage.bid_submission',
+                'default_duration_days' => 3,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => true,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pemasukan_penawaran_file_1',
+                'name'                  => 'Pemasukan Penawaran File I',
+                'process_key'           => 'stage.bid_submission',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => true,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pemasukan_penawaran_file_2',
+                'name'                  => 'Pemasukan Penawaran File II',
+                'process_key'           => 'stage.bid_submission',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => true,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pembukaan_penawaran',
+                'name'                  => 'Pembukaan Penawaran',
+                'process_key'           => 'stage.bid_opening',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pembukaan_penawaran_file_1',
+                'name'                  => 'Pembukaan Penawaran File I',
+                'process_key'           => 'stage.bid_opening',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'pembukaan_penawaran_file_2',
+                'name'                  => 'Pembukaan Penawaran File II',
+                'process_key'           => 'stage.bid_opening',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'hasil_evaluasi_penawaran',
+                'name'                  => 'Hasil Evaluasi Penawaran',
+                'process_key'           => 'stage.bid_evaluation',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'hasil_evaluasi_penawaran_file_1',
+                'name'                  => 'Hasil Evaluasi Penawaran File I',
+                'process_key'           => 'stage.bid_evaluation',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'hasil_evaluasi_penawaran_file_2',
+                'name'                  => 'Hasil Evaluasi Penawaran File II',
+                'process_key'           => 'stage.bid_evaluation',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'klarifikasi_negosiasi',
+                'name'                  => 'Klarifikasi & Negosiasi',
+                'process_key'           => 'stage.negotiation',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => false,
+            ],
+            [
+                'code'                  => 'penetapan_pemenang',
+                'name'                  => 'Penetapan Pemenang',
+                'process_key'           => 'stage.winner_determination',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => false,
+            ],
+            [
+                'code'                  => 'pengumuman_pemenang',
+                'name'                  => 'Pengumuman Pemenang',
+                'process_key'           => 'stage.winner_announcement',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'masa_sanggah',
+                'name'                  => 'Masa Sanggah',
+                'process_key'           => 'stage.objection',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'jawaban_sanggah',
+                'name'                  => 'Jawaban Sanggah',
+                'process_key'           => 'stage.objection_response',
+                'default_duration_days' => 1,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ],
+            [
+                'code'                  => 'penandatanganan_kontrak',
+                'name'                  => 'Penandatanganan Kontrak / SPPBJ',
+                'process_key'           => 'stage.contract_signing',
+                'default_duration_days' => 3,
+                'default_day_type'      => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
+                'default_requires_file' => false,
+                'default_is_public'     => false,
+            ],
+        ];
+
+        foreach ($definitions as $def) {
+            $registry = ProcurementStageRegistry::get($def['process_key']);
+            ProcurementStage::updateOrCreate(
+                ['code' => $def['code']],
+                [
+                    'name'                  => $def['name'],
+                    'process_key'           => $def['process_key'],
+                    'default_duration_days' => $def['default_duration_days'],
+                    'default_day_type'      => $def['default_day_type'],
+                    'default_requires_file' => $def['default_requires_file'],
+                    'default_is_public'     => $def['default_is_public'],
+                    'default_gating_mode'   => $def['default_gating_mode'] ?? $registry['default_gating_mode'],
+                    'description'           => $registry['description'] ?? null,
+                    'is_active'             => true,
+                ]
+            );
+        }
+    }
+}
