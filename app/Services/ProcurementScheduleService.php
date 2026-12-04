@@ -6,6 +6,7 @@ use App\Models\Holiday;
 use App\Models\Procurement;
 use App\Models\ProcurementMethodStage;
 use App\Models\ProcurementSchedule;
+use App\Support\ProcurementStageRegistry;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Support\Collection;
@@ -25,7 +26,8 @@ class ProcurementScheduleService
         $procurement->checklistFiles()->delete();
         $procurement->schedules()->delete();
 
-        $masterStages = ProcurementMethodStage::where('procurement_method_id', $procurement->procurement_method_id)
+        $masterStages = ProcurementMethodStage::with('procurementStage')
+            ->where('procurement_method_id', $procurement->procurement_method_id)
             ->where('is_active', true)
             ->orderBy('sequence')
             ->get();
@@ -33,17 +35,23 @@ class ProcurementScheduleService
         $created = collect();
 
         foreach ($masterStages->values() as $index => $stage) {
+            $masterStage = $stage->procurementStage;
+            $processKey = $masterStage?->process_key ?? 'stage.announcement';
+            $flow = ProcurementStageRegistry::resolveFlowMetadata($processKey);
+
             $created->push(ProcurementSchedule::create([
                 'procurement_id'              => $procurement->id,
                 'procurement_method_stage_id' => $stage->id,
+                'procurement_stage_id'        => $stage->procurement_stage_id,
                 'sequence'                    => $index + 1,
                 'name'                        => $stage->name,
                 'duration_days'               => (int) $stage->duration_days,
                 'day_type'                    => $stage->day_type,
                 'requires_file'               => (bool) $stage->requires_file,
                 'is_public'                   => (bool) ($stage->is_public ?? true),
-                'page_key'                    => $stage->page_key,
-                'process_key'                 => $stage->process_key,
+                'gating_mode'                 => $stage->gating_mode ?: ($masterStage?->default_gating_mode ?: 'none'),
+                'page_key'                    => $flow['vendor_page_key'] ?? $processKey,
+                'process_key'                 => $processKey,
                 'description'                 => $stage->description,
                 'start_at'                    => null,
                 'end_at'                      => null,

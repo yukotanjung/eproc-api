@@ -6,7 +6,9 @@ use Exception;
 use App\Models\Holiday;
 use App\Models\ProcurementMethod;
 use App\Models\ProcurementMethodStage;
+use App\Models\ProcurementStage;
 use App\Services\StageSchedule;
+use App\Support\ProcurementStageRegistry;
 use App\Traits\RuleTrait;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -34,6 +36,18 @@ class ProcurementMethodStageController extends Controller
             $method = ProcurementMethod::find($id);
             if (!$method) return $this->invalidResponse('Data metode pengadaan tidak ditemukan.');
 
+            $masterStage = ProcurementStage::find((int) $request->procurement_stage_id);
+            if (!$masterStage) return $this->invalidResponse('Data master tahapan pengadaan tidak ditemukan.');
+
+            $duplicate = ProcurementMethodStage::where('procurement_method_id', $method->id)
+                ->where('procurement_stage_id', $masterStage->id)
+                ->exists();
+            if ($duplicate) {
+                return $this->errorValidateResponse('Master tahapan ini sudah terdaftar pada metode pengadaan tersebut.');
+            }
+
+            $flow = ProcurementStageRegistry::resolveFlowMetadata($masterStage->process_key);
+
             DB::beginTransaction();
 
             $targetSequence = (int) $request->sequence;
@@ -41,15 +55,25 @@ class ProcurementMethodStageController extends Controller
 
             $result = ProcurementMethodStage::create([
                 'procurement_method_id' => $method->id,
+                'procurement_stage_id'  => $masterStage->id,
                 'sequence'              => $nextSeq,
-                'name'                  => $request->name,
-                'duration_days'         => (int) $request->duration_days,
-                'day_type'              => $request->day_type,
-                'requires_file'         => filter_var($request->requires_file ?? false, FILTER_VALIDATE_BOOLEAN),
-                'is_public'             => filter_var($request->is_public ?? true, FILTER_VALIDATE_BOOLEAN),
-                'page_key'              => $request->page_key,
-                'process_key'           => $request->process_key,
-                'description'           => $request->description,
+                'name'                  => $request->filled('name') ? trim((string) $request->name) : $masterStage->name,
+                'duration_days'         => $request->filled('duration_days')
+                    ? (int) $request->duration_days
+                    : (int) $masterStage->default_duration_days,
+                'day_type'              => $request->filled('day_type')
+                    ? $request->day_type
+                    : $masterStage->default_day_type,
+                'requires_file'         => $request->has('requires_file') && $request->requires_file !== null
+                    ? filter_var($request->requires_file, FILTER_VALIDATE_BOOLEAN)
+                    : (bool) $masterStage->default_requires_file,
+                'is_public'             => $request->has('is_public') && $request->is_public !== null
+                    ? filter_var($request->is_public, FILTER_VALIDATE_BOOLEAN)
+                    : (bool) ($masterStage->default_is_public ?? true),
+                'gating_mode'           => $request->filled('gating_mode')
+                    ? $request->gating_mode
+                    : ($masterStage->default_gating_mode ?: $flow['gating_mode']),
+                'description'           => $request->has('description') ? $request->description : $masterStage->description,
                 'is_active'             => true,
             ]);
 
@@ -70,7 +94,7 @@ class ProcurementMethodStageController extends Controller
             ProcurementMethodStage::reorderWithin((int) $method->id, $orderedIds);
 
             DB::commit();
-            return $this->baseResponse('Success create procurement method stage', $result->fresh()->toApiArray());
+            return $this->baseResponse('Success create procurement method stage', $result->fresh('procurementStage')->toApiArray());
         } catch (Exception $e) {
             DB::rollBack();
             return $this->failedActionResponse($e, 'Gagal menyimpan tahapan metode pengadaan.');
@@ -82,8 +106,25 @@ class ProcurementMethodStageController extends Controller
         try {
             if ($input_error = $this->check_input_validation()) return $this->errorResponses($input_error);
 
-            $data = ProcurementMethodStage::where('procurement_method_id', $id)->find($stageId);
+            $data = ProcurementMethodStage::with('procurementStage')->where('procurement_method_id', $id)->find($stageId);
             if (!$data) return $this->invalidResponse('Data tahapan metode pengadaan tidak ditemukan.');
+
+            $masterStage = $data->procurementStage;
+            if ($request->filled('procurement_stage_id') && (int) $request->procurement_stage_id !== (int) $data->procurement_stage_id) {
+                $masterStage = ProcurementStage::find((int) $request->procurement_stage_id);
+                if (!$masterStage) return $this->invalidResponse('Data master tahapan pengadaan tidak ditemukan.');
+
+                $duplicate = ProcurementMethodStage::where('procurement_method_id', $id)
+                    ->where('procurement_stage_id', $masterStage->id)
+                    ->where('id', '<>', $data->id)
+                    ->exists();
+                if ($duplicate) {
+                    return $this->errorValidateResponse('Master tahapan ini sudah terdaftar pada metode pengadaan tersebut.');
+                }
+            }
+
+            $processKey = $masterStage?->process_key;
+            $flow = ProcurementStageRegistry::resolveFlowMetadata($processKey);
 
             DB::beginTransaction();
 
@@ -92,15 +133,23 @@ class ProcurementMethodStageController extends Controller
                 : null;
 
             $data->update([
-                'name'          => $request->name,
-                'duration_days' => (int) $request->duration_days,
-                'day_type'      => $request->day_type,
-                'requires_file' => filter_var($request->requires_file ?? false, FILTER_VALIDATE_BOOLEAN),
-                'is_public'     => $request->has('is_public') ? filter_var($request->is_public, FILTER_VALIDATE_BOOLEAN) : $data->is_public,
-                'page_key'      => $request->page_key,
-                'process_key'   => $request->process_key,
-                'description'   => $request->description,
-                'is_active'     => $request->has('is_active') ? filter_var($request->is_active, FILTER_VALIDATE_BOOLEAN) : $data->is_active,
+                'procurement_stage_id' => $masterStage?->id ?? $data->procurement_stage_id,
+                'name'                 => $request->filled('name') ? trim((string) $request->name) : $data->name,
+                'duration_days'        => $request->filled('duration_days') ? (int) $request->duration_days : (int) $data->duration_days,
+                'day_type'             => $request->filled('day_type') ? $request->day_type : $data->day_type,
+                'requires_file'        => $request->has('requires_file') && $request->requires_file !== null
+                    ? filter_var($request->requires_file, FILTER_VALIDATE_BOOLEAN)
+                    : (bool) $data->requires_file,
+                'is_public'            => $request->has('is_public') && $request->is_public !== null
+                    ? filter_var($request->is_public, FILTER_VALIDATE_BOOLEAN)
+                    : (bool) $data->is_public,
+                'gating_mode'          => $request->filled('gating_mode')
+                    ? $request->gating_mode
+                    : ($data->gating_mode ?: $masterStage?->default_gating_mode ?: $flow['gating_mode']),
+                'description'          => $request->has('description') ? $request->description : $data->description,
+                'is_active'            => $request->has('is_active') && $request->is_active !== null
+                    ? filter_var($request->is_active, FILTER_VALIDATE_BOOLEAN)
+                    : (bool) $data->is_active,
             ]);
 
             if ($targetSequence !== null && $targetSequence !== (int) $data->sequence) {
@@ -121,7 +170,7 @@ class ProcurementMethodStageController extends Controller
             }
 
             DB::commit();
-            return $this->baseResponse('Success update procurement method stage', $data->fresh()->toApiArray());
+            return $this->baseResponse('Success update procurement method stage', $data->fresh('procurementStage')->toApiArray());
         } catch (Exception $e) {
             DB::rollBack();
             return $this->failedActionResponse($e, 'Gagal memperbarui tahapan metode pengadaan.');
@@ -215,7 +264,8 @@ class ProcurementMethodStageController extends Controller
 
     private function listPayload(int $procurementMethodId): array
     {
-        return ProcurementMethodStage::where('procurement_method_id', $procurementMethodId)
+        return ProcurementMethodStage::with('procurementStage')
+            ->where('procurement_method_id', $procurementMethodId)
             ->orderBy('sequence')
             ->get()
             ->map(fn (ProcurementMethodStage $stage) => $stage->toApiArray())

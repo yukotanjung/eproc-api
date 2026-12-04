@@ -28,6 +28,16 @@ class ProcurementMethod extends Model
         return $this->hasMany(ProcurementMethodStage::class, 'procurement_method_id');
     }
 
+    public function masterStages()
+    {
+        return $this->belongsToMany(
+            ProcurementStage::class,
+            'procurement_method_stages',
+            'procurement_method_id',
+            'procurement_stage_id'
+        )->wherePivotNull('deleted_at');
+    }
+
     public function scopeGetProcurementMethod($query, $request, $page, $pageSize, $all)
     {
         $data = $query->withCount('stages')->filter()->order();

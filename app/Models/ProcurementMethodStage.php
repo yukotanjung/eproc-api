@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ProcurementStageRegistry;
 use App\Traits\ModelTrait;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -48,11 +49,13 @@ class ProcurementMethodStage extends Model
     }
 
     protected $casts = [
-        'sequence'      => 'integer',
-        'duration_days' => 'integer',
-        'requires_file' => 'boolean',
-        'is_public'     => 'boolean',
-        'is_active'     => 'boolean',
+        'procurement_method_id' => 'integer',
+        'procurement_stage_id'  => 'integer',
+        'sequence'              => 'integer',
+        'duration_days'         => 'integer',
+        'requires_file'         => 'boolean',
+        'is_public'             => 'boolean',
+        'is_active'             => 'boolean',
     ];
 
     public $filterable = [
@@ -64,23 +67,61 @@ class ProcurementMethodStage extends Model
         return $this->belongsTo(ProcurementMethod::class, 'procurement_method_id');
     }
 
+    public function procurementStage()
+    {
+        return $this->belongsTo(ProcurementStage::class, 'procurement_stage_id');
+    }
+
+    public function resolvedProcessKey(): ?string
+    {
+        $masterStage = $this->relationLoaded('procurementStage')
+            ? $this->procurementStage
+            : $this->procurementStage()->first();
+
+        return $masterStage?->process_key;
+    }
+
     public function toApiArray(): array
     {
+        $masterStage = $this->relationLoaded('procurementStage')
+            ? $this->procurementStage
+            : $this->procurementStage()->first();
+        $processKey = $masterStage?->process_key;
+        $gatingOverride = $this->gating_mode ?: $masterStage?->default_gating_mode;
+        $flow = ProcurementStageRegistry::resolveFlowMetadata($processKey, null, $gatingOverride);
+
         return [
-            'id'                    => $this->id,
-            'procurement_method_id' => $this->procurement_method_id,
-            'sequence'              => (int) $this->sequence,
-            'name'                  => $this->name,
-            'duration_days'         => (int) $this->duration_days,
-            'day_type'              => $this->day_type,
-            'requires_file'         => (bool) $this->requires_file,
-            'is_public'             => (bool) ($this->is_public ?? true),
-            'page_key'              => $this->page_key,
-            'process_key'           => $this->process_key,
-            'description'           => $this->description,
-            'is_active'             => (bool) $this->is_active,
-            'created_at'            => $this->created_at,
-            'updated_at'            => $this->updated_at,
+            'id'                      => (int) $this->id,
+            'procurement_method_id'   => (int) $this->procurement_method_id,
+            'procurement_stage_id'    => $this->procurement_stage_id !== null ? (int) $this->procurement_stage_id : null,
+            'sequence'                => (int) $this->sequence,
+            'name'                    => $this->name,
+            'duration_days'           => (int) $this->duration_days,
+            'day_type'                => $this->day_type,
+            'requires_file'           => (bool) $this->requires_file,
+            'is_public'               => (bool) ($this->is_public ?? true),
+            'page_key'                => $flow['vendor_page_key'],
+            'vendor_page_key'         => $flow['vendor_page_key'],
+            'admin_page_key'          => $flow['admin_page_key'],
+            'process_key'             => $processKey,
+            'process_label'           => $flow['process_label'],
+            'vendor_action_type'      => $flow['vendor_action_type'],
+            'vendor_action_label'     => $flow['vendor_action_label'],
+            'admin_action_type'       => $flow['admin_action_type'],
+            'admin_action_label'      => $flow['admin_action_label'],
+            'gating_mode'             => $flow['gating_mode'],
+            'gating_mode_label'       => $flow['gating_mode_label'],
+            'supports_file_checklist' => (bool) $flow['supports_file_checklist'],
+            'stage'                   => $masterStage ? [
+                'id'          => (int) $masterStage->id,
+                'code'        => $masterStage->code,
+                'name'        => $masterStage->name,
+                'process_key' => $masterStage->process_key,
+            ] : null,
+            'description'             => $this->description,
+            'is_active'               => (bool) $this->is_active,
+            'created_at'              => $this->created_at,
+            'updated_at'              => $this->updated_at,
         ];
     }
 

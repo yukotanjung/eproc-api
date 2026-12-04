@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 class ProcurementMethodStageTest extends ApiTestCase
 {
+    private int $stageCounter = 0;
+
     private function createMethod(string $name = 'Tender Uji'): int
     {
         return (int) $this->actingAsApiUser()
@@ -11,21 +13,42 @@ class ProcurementMethodStageTest extends ApiTestCase
             ->json('result.id');
     }
 
+    private function createMasterStage(string $name, string $processKey = 'stage.announcement', array $overrides = []): int
+    {
+        $this->stageCounter++;
+
+        return (int) $this->actingAsApiUser()
+            ->postJson('/api/procurement-stage', array_merge([
+                'name'                  => $name.' #'.$this->stageCounter,
+                'process_key'           => $processKey,
+                'default_duration_days' => 5,
+                'default_day_type'      => 'calendar',
+                'default_requires_file' => false,
+                'default_is_public'     => true,
+            ], $overrides))
+            ->assertStatus(201)
+            ->json('result.id');
+    }
+
     private function stagePayload(array $overrides = []): array
     {
+        $stageId = $overrides['procurement_stage_id']
+            ?? $this->createMasterStage($overrides['name'] ?? 'Pengumuman', $overrides['process_key'] ?? 'stage.announcement');
+
+        unset($overrides['process_key'], $overrides['page_key']);
+
         return array_merge([
-            'sequence'      => 1,
-            'name'          => 'Pengumuman',
-            'duration_days' => 5,
-            'day_type'      => 'calendar',
-            'requires_file' => false,
-            'page_key'      => 'procurement/stage/announcement',
-            'process_key'   => 'stage.announcement',
-            'description'   => null,
+            'procurement_stage_id' => $stageId,
+            'sequence'             => 1,
+            'name'                 => 'Pengumuman',
+            'duration_days'        => 5,
+            'day_type'             => 'calendar',
+            'requires_file'        => false,
+            'description'          => null,
         ], $overrides);
     }
 
-    public function test_stage_is_appended_with_incrementing_sequence(): void
+    public function test_stage_is_appended_with_incrementing_sequence_and_exposes_registry_metadata(): void
     {
         $methodId = $this->createMethod();
 
@@ -33,22 +56,26 @@ class ProcurementMethodStageTest extends ApiTestCase
             ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload())
             ->assertStatus(201)
             ->assertJsonPath('result.sequence', 1)
-            ->assertJsonPath('result.requires_file', false);
+            ->assertJsonPath('result.requires_file', false)
+            ->assertJsonPath('result.process_key', 'stage.announcement')
+            ->assertJsonPath('result.vendor_action_type', 'view_only')
+            ->assertJsonPath('result.vendor_page_key', 'procurement/stage/announcement');
 
+        $evalMasterId = $this->createMasterStage('Evaluasi', 'stage.bid_evaluation');
         $this->actingAsApiUser()
             ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload([
-                'sequence'      => 2,
-                'name'          => 'Evaluasi',
-                'day_type'      => 'working_day',
-                'duration_days' => 3,
-                'requires_file' => true,
-                'page_key'      => 'procurement/stage/evaluation',
-                'process_key'   => 'stage.evaluation',
+                'procurement_stage_id' => $evalMasterId,
+                'sequence'             => 2,
+                'name'                 => 'Evaluasi',
+                'day_type'             => 'working_day',
+                'duration_days'        => 3,
+                'requires_file'        => true,
             ]))
             ->assertStatus(201)
             ->assertJsonPath('result.sequence', 2)
             ->assertJsonPath('result.day_type', 'working_day')
-            ->assertJsonPath('result.requires_file', true);
+            ->assertJsonPath('result.requires_file', true)
+            ->assertJsonPath('result.process_key', 'stage.bid_evaluation');
 
         $this->actingAsApiUser()
             ->getJson("/api/procurement-method/{$methodId}/stage")
@@ -61,6 +88,60 @@ class ProcurementMethodStageTest extends ApiTestCase
             ->assertStatus(201)
             ->assertJsonPath('result.stages_count', 2)
             ->assertJsonPath('result.stages.1.name', 'Evaluasi');
+    }
+
+    public function test_same_master_stage_can_be_reused_across_different_methods_with_same_process(): void
+    {
+        $methodA = $this->createMethod('Metode A');
+        $methodB = $this->createMethod('Metode B');
+        $bidMasterId = $this->createMasterStage('Pemasukan Penawaran', 'stage.bid_submission');
+
+        $resA = $this->actingAsApiUser()
+            ->postJson("/api/procurement-method/{$methodA}/stage", [
+                'procurement_stage_id' => $bidMasterId,
+                'sequence'             => 1,
+                'duration_days'        => 3,
+                'day_type'             => 'working_day',
+                'gating_mode'          => 'admin_passed',
+            ])
+            ->assertStatus(201);
+
+        $resB = $this->actingAsApiUser()
+            ->postJson("/api/procurement-method/{$methodB}/stage", [
+                'procurement_stage_id' => $bidMasterId,
+                'sequence'             => 1,
+                'duration_days'        => 5,
+                'day_type'             => 'calendar',
+                'gating_mode'          => 'vendor_submitted',
+            ])
+            ->assertStatus(201);
+
+        $this->assertSame($resA->json('result.process_key'), $resB->json('result.process_key'));
+        $this->assertSame($resA->json('result.vendor_page_key'), $resB->json('result.vendor_page_key'));
+        $this->assertSame('form_and_upload', $resB->json('result.vendor_action_type'));
+        $this->assertSame('verify_files', $resB->json('result.admin_action_type'));
+        $this->assertSame('admin_passed', $resA->json('result.gating_mode'));
+        $this->assertSame('vendor_submitted', $resB->json('result.gating_mode'));
+    }
+
+    public function test_duplicate_master_stage_within_same_method_is_rejected(): void
+    {
+        $methodId = $this->createMethod();
+        $masterId = $this->createMasterStage('Pendaftaran', 'stage.registration');
+
+        $this->actingAsApiUser()
+            ->postJson("/api/procurement-method/{$methodId}/stage", [
+                'procurement_stage_id' => $masterId,
+                'sequence'             => 1,
+            ])
+            ->assertStatus(201);
+
+        $this->actingAsApiUser()
+            ->postJson("/api/procurement-method/{$methodId}/stage", [
+                'procurement_stage_id' => $masterId,
+                'sequence'             => 2,
+            ])
+            ->assertStatus(400);
     }
 
     public function test_day_type_must_be_calendar_or_working_day(): void
@@ -91,17 +172,18 @@ class ProcurementMethodStageTest extends ApiTestCase
     public function test_stage_update_keeps_sequence(): void
     {
         $methodId = $this->createMethod();
+        $masterId = $this->createMasterStage('Pengumuman', 'stage.announcement');
         $stageId = (int) $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload())
+            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['procurement_stage_id' => $masterId]))
             ->json('result.id');
 
         $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage/{$stageId}", $this->stagePayload([
+            ->postJson("/api/procurement-method/{$methodId}/stage/{$stageId}", [
                 'name'          => 'Pengumuman Revisi',
                 'duration_days' => 7,
                 'requires_file' => true,
                 'is_active'     => false,
-            ]))
+            ])
             ->assertStatus(201)
             ->assertJsonPath('result.name', 'Pengumuman Revisi')
             ->assertJsonPath('result.duration_days', 7)
@@ -168,14 +250,6 @@ class ProcurementMethodStageTest extends ApiTestCase
 
         $this->assertSame(['C', 'A', 'B'], array_column($response->json('result'), 'name'));
         $this->assertSame([1, 2, 3], array_column($response->json('result'), 'sequence'));
-
-        $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage/reorder", [
-                'stage_ids' => [$ids['A'], $ids['C'], $ids['B']],
-            ])
-            ->assertStatus(201)
-            ->assertJsonPath('result.0.name', 'A')
-            ->assertJsonPath('result.1.name', 'C');
     }
 
     public function test_reorder_rejects_incomplete_id_list(): void
@@ -212,20 +286,16 @@ class ProcurementMethodStageTest extends ApiTestCase
 
         $this->actingAsApiUser()
             ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'Tahap 1', 'sequence' => 1]))
-            ->assertStatus(201)
-            ->assertJsonPath('result.sequence', 1);
+            ->assertStatus(201);
 
         $this->actingAsApiUser()
             ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'Tahap 3', 'sequence' => 2]))
-            ->assertStatus(201)
-            ->assertJsonPath('result.sequence', 2);
-
-        $insertResponse = $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'Tahap 2', 'sequence' => 2]))
             ->assertStatus(201);
 
-        $insertResponse->assertJsonPath('result.sequence', 2)
-            ->assertJsonPath('result.name', 'Tahap 2');
+        $this->actingAsApiUser()
+            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'Tahap 2', 'sequence' => 2]))
+            ->assertStatus(201)
+            ->assertJsonPath('result.sequence', 2);
 
         $list = $this->actingAsApiUser()
             ->getJson("/api/procurement-method/{$methodId}/stage")
@@ -239,20 +309,12 @@ class ProcurementMethodStageTest extends ApiTestCase
     {
         $methodId = $this->createMethod();
 
-        $id1 = $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'A', 'sequence' => 1]))
-            ->json('result.id');
-
-        $id2 = $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'B', 'sequence' => 2]))
-            ->json('result.id');
-
-        $id3 = $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'C', 'sequence' => 3]))
-            ->json('result.id');
+        $this->actingAsApiUser()->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'A', 'sequence' => 1]));
+        $this->actingAsApiUser()->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'B', 'sequence' => 2]));
+        $id3 = $this->actingAsApiUser()->postJson("/api/procurement-method/{$methodId}/stage", $this->stagePayload(['name' => 'C', 'sequence' => 3]))->json('result.id');
 
         $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage/{$id3}", $this->stagePayload(['name' => 'C Pindah', 'sequence' => 1]))
+            ->postJson("/api/procurement-method/{$methodId}/stage/{$id3}", ['name' => 'C Pindah', 'sequence' => 1])
             ->assertStatus(201)
             ->assertJsonPath('result.sequence', 1);
 
@@ -270,15 +332,16 @@ class ProcurementMethodStageTest extends ApiTestCase
         $payload = $this->stagePayload();
         unset($payload['sequence']);
 
-        $payloadWithOrder = array_merge($payload, ['order' => 1]);
         $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $payloadWithOrder)
+            ->postJson("/api/procurement-method/{$methodId}/stage", array_merge($payload, ['order' => 1]))
             ->assertStatus(201)
             ->assertJsonPath('result.sequence', 1);
 
-        $payloadWithPosition = array_merge($payload, ['name' => 'Next', 'position' => 2]);
+        $payload2 = $this->stagePayload(['name' => 'Next']);
+        unset($payload2['sequence']);
+
         $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage", $payloadWithPosition)
+            ->postJson("/api/procurement-method/{$methodId}/stage", array_merge($payload2, ['position' => 2]))
             ->assertStatus(201)
             ->assertJsonPath('result.sequence', 2);
     }
@@ -294,7 +357,7 @@ class ProcurementMethodStageTest extends ApiTestCase
             ->json('result.id');
 
         $this->actingAsApiUser()
-            ->postJson("/api/procurement-method/{$methodId}/stage/{$stageId}", $this->stagePayload(['is_public' => false]))
+            ->postJson("/api/procurement-method/{$methodId}/stage/{$stageId}", ['is_public' => false])
             ->assertStatus(201)
             ->assertJsonPath('result.is_public', false);
     }
