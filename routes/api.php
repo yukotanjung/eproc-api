@@ -20,6 +20,7 @@ use App\Http\Controllers\ClassificationController;
 use App\Http\Controllers\JobSubFieldController;
 use App\Http\Controllers\ProcurementMethodController;
 use App\Http\Controllers\ProcurementMethodStageController;
+use App\Http\Controllers\ProcurementStageController;
 use App\Http\Controllers\ProcurementController;
 use App\Http\Controllers\ProcurementScheduleController;
 use App\Http\Controllers\ProcurementJobSubFieldController;
@@ -179,6 +180,15 @@ Route::middleware(['auth:api', 'throttle:600,1'])->group(function () {
         Route::post('/', [JobSubFieldController::class, 'store'])->middleware('permission:job_sub_field_create');
         Route::post('/{id}', [JobSubFieldController::class, 'update'])->middleware('permission:job_sub_field_update');
         Route::delete('/{id}', [JobSubFieldController::class, 'destroy'])->middleware('permission:job_sub_field_delete');
+    });
+
+    Route::prefix('procurement-stage')->group(function () {
+        Route::get('/registry', [ProcurementStageController::class, 'registry'])->middleware('permission:procurement_method_read');
+        Route::get('/', [ProcurementStageController::class, 'index'])->middleware('permission:procurement_method_read');
+        Route::get('/{id}', [ProcurementStageController::class, 'show'])->middleware('permission:procurement_method_read');
+        Route::post('/', [ProcurementStageController::class, 'store'])->middleware('permission:procurement_method_create');
+        Route::post('/{id}', [ProcurementStageController::class, 'update'])->middleware('permission:procurement_method_update');
+        Route::delete('/{id}', [ProcurementStageController::class, 'destroy'])->middleware('permission:procurement_method_delete');
     });
 
     Route::prefix('procurement-method')->group(function () {

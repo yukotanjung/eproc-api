@@ -4,6 +4,7 @@ namespace App\Traits;
 
 use Illuminate\Support\Facades\Validator;
 use App\Rules\IsUniqueOtherRule;
+use App\Support\ProcurementStageRegistry;
 
 trait RuleTrait
 {
@@ -398,7 +399,50 @@ trait RuleTrait
                 }
                 break;
 
+            case 'ProcurementStageController':
+                $validProcessKeys = implode(',', ProcurementStageRegistry::keys());
+                $validGatingModes = implode(',', ProcurementStageRegistry::gatingModeKeys());
+                if ($method == 'index') {
+                    return [
+                        'page'               => 'integer|min:1|nullable',
+                        'page_size'          => 'integer|min:1|nullable',
+                        'all'                => 'nullable',
+                        'search'             => 'string|nullable',
+                        'filter'             => 'array|nullable',
+                        'filter.name'        => 'string|nullable',
+                        'filter.process_key' => 'string|nullable',
+                    ];
+                } elseif ($method == 'store') {
+                    return [
+                        'code'                  => 'nullable|unique:procurement_stages,code,NULL,id,deleted_at,NULL|string|max:80',
+                        'name'                  => 'required|unique:procurement_stages,name,NULL,id,deleted_at,NULL|string|max:150',
+                        'process_key'           => 'required|string|in:'.$validProcessKeys,
+                        'default_duration_days' => 'nullable|integer|min:1|max:3650',
+                        'default_day_type'      => 'nullable|in:calendar,working_day',
+                        'default_requires_file' => 'nullable|boolean',
+                        'default_is_public'     => 'nullable|boolean',
+                        'default_gating_mode'   => 'nullable|string|in:'.$validGatingModes,
+                        'description'           => 'nullable|string|max:500',
+                        'is_active'             => 'nullable|boolean',
+                    ];
+                } elseif ($method == 'update') {
+                    return [
+                        'code'                  => ['nullable', 'string', 'max:80', new IsUniqueOtherRule('procurement_stages', 'code', $params['own_id'])],
+                        'name'                  => ['required', 'string', 'max:150', new IsUniqueOtherRule('procurement_stages', 'name', $params['own_id'])],
+                        'process_key'           => 'required|string|in:'.$validProcessKeys,
+                        'default_duration_days' => 'nullable|integer|min:1|max:3650',
+                        'default_day_type'      => 'nullable|in:calendar,working_day',
+                        'default_requires_file' => 'nullable|boolean',
+                        'default_is_public'     => 'nullable|boolean',
+                        'default_gating_mode'   => 'nullable|string|in:'.$validGatingModes,
+                        'description'           => 'nullable|string|max:500',
+                        'is_active'             => 'nullable|boolean',
+                    ];
+                }
+                break;
+
             case 'ProcurementMethodController':
+                $validMethodGatingModes = implode(',', ProcurementStageRegistry::gatingModeKeys());
                 if ($method == 'index') {
                     return [
                         'page'        => 'integer|min:1|nullable',
@@ -410,63 +454,64 @@ trait RuleTrait
                     ];
                 } elseif ($method == 'store') {
                     return [
-                        'name'                   => 'required|unique:procurement_methods,name,NULL,id,deleted_at,NULL|string|max:100',
-                        'description'            => 'nullable|string|max:500',
-                        'stages'                 => 'nullable|array',
-                        'stages.*.sequence'      => 'required_with:stages|integer|min:1',
-                        'stages.*.name'          => 'required_with:stages|string|max:150',
-                        'stages.*.duration_days' => 'required_with:stages|integer|min:1|max:3650',
-                        'stages.*.day_type'      => 'required_with:stages|in:calendar,working_day',
-                        'stages.*.requires_file' => 'nullable|boolean',
-                        'stages.*.is_public'     => 'nullable|boolean',
-                        'stages.*.page_key'      => 'required_with:stages|string|max:100',
-                        'stages.*.process_key'   => 'required_with:stages|string|max:100',
-                        'stages.*.description'   => 'nullable|string|max:500',
+                        'name'                          => 'required|unique:procurement_methods,name,NULL,id,deleted_at,NULL|string|max:100',
+                        'description'                   => 'nullable|string|max:500',
+                        'stages'                        => 'nullable|array',
+                        'stages.*.procurement_stage_id' => 'required_with:stages|integer|exists:procurement_stages,id,deleted_at,NULL',
+                        'stages.*.sequence'             => 'required_with:stages|integer|min:1',
+                        'stages.*.name'                 => 'nullable|string|max:150',
+                        'stages.*.duration_days'        => 'nullable|integer|min:1|max:3650',
+                        'stages.*.day_type'             => 'nullable|in:calendar,working_day',
+                        'stages.*.requires_file'        => 'nullable|boolean',
+                        'stages.*.is_public'            => 'nullable|boolean',
+                        'stages.*.gating_mode'          => 'nullable|string|in:'.$validMethodGatingModes,
+                        'stages.*.description'          => 'nullable|string|max:500',
                     ];
                 } elseif ($method == 'update') {
                     return [
-                        'name'                   => ['required', 'max:100', new IsUniqueOtherRule('procurement_methods', 'name', $params['own_id'])],
-                        'description'            => 'nullable|string|max:500',
-                        'is_active'              => 'nullable|boolean',
-                        'stages'                 => 'nullable|array',
-                        'stages.*.sequence'      => 'required_with:stages|integer|min:1',
-                        'stages.*.name'          => 'required_with:stages|string|max:150',
-                        'stages.*.duration_days' => 'required_with:stages|integer|min:1|max:3650',
-                        'stages.*.day_type'      => 'required_with:stages|in:calendar,working_day',
-                        'stages.*.requires_file' => 'nullable|boolean',
-                        'stages.*.is_public'     => 'nullable|boolean',
-                        'stages.*.page_key'      => 'required_with:stages|string|max:100',
-                        'stages.*.process_key'   => 'required_with:stages|string|max:100',
-                        'stages.*.description'   => 'nullable|string|max:500',
+                        'name'                          => ['required', 'max:100', new IsUniqueOtherRule('procurement_methods', 'name', $params['own_id'])],
+                        'description'                   => 'nullable|string|max:500',
+                        'is_active'                     => 'nullable|boolean',
+                        'stages'                        => 'nullable|array',
+                        'stages.*.procurement_stage_id' => 'required_with:stages|integer|exists:procurement_stages,id,deleted_at,NULL',
+                        'stages.*.sequence'             => 'required_with:stages|integer|min:1',
+                        'stages.*.name'                 => 'nullable|string|max:150',
+                        'stages.*.duration_days'        => 'nullable|integer|min:1|max:3650',
+                        'stages.*.day_type'             => 'nullable|in:calendar,working_day',
+                        'stages.*.requires_file'        => 'nullable|boolean',
+                        'stages.*.is_public'            => 'nullable|boolean',
+                        'stages.*.gating_mode'          => 'nullable|string|in:'.$validMethodGatingModes,
+                        'stages.*.description'          => 'nullable|string|max:500',
                     ];
                 }
                 break;
 
             case 'ProcurementMethodStageController':
+                $validStageGatingModes = implode(',', ProcurementStageRegistry::gatingModeKeys());
                 if ($method == 'store') {
                     return [
-                        'sequence'      => 'required|integer|min:1',
-                        'name'          => 'required|string|max:150',
-                        'duration_days' => 'required|integer|min:1|max:3650',
-                        'day_type'      => 'required|in:calendar,working_day',
-                        'requires_file' => 'nullable|boolean',
-                        'is_public'     => 'nullable|boolean',
-                        'page_key'      => 'required|string|max:100',
-                        'process_key'   => 'required|string|max:100',
-                        'description'   => 'nullable|string|max:500',
+                        'procurement_stage_id' => 'required|integer|exists:procurement_stages,id,deleted_at,NULL',
+                        'sequence'             => 'required|integer|min:1',
+                        'name'                 => 'nullable|string|max:150',
+                        'duration_days'        => 'nullable|integer|min:1|max:3650',
+                        'day_type'             => 'nullable|in:calendar,working_day',
+                        'requires_file'        => 'nullable|boolean',
+                        'is_public'            => 'nullable|boolean',
+                        'gating_mode'          => 'nullable|string|in:'.$validStageGatingModes,
+                        'description'          => 'nullable|string|max:500',
                     ];
                 } elseif ($method == 'update') {
                     return [
-                        'sequence'      => 'nullable|integer|min:1',
-                        'name'          => 'required|string|max:150',
-                        'duration_days' => 'required|integer|min:1|max:3650',
-                        'day_type'      => 'required|in:calendar,working_day',
-                        'requires_file' => 'nullable|boolean',
-                        'is_public'     => 'nullable|boolean',
-                        'page_key'      => 'required|string|max:100',
-                        'process_key'   => 'required|string|max:100',
-                        'description'   => 'nullable|string|max:500',
-                        'is_active'     => 'nullable|boolean',
+                        'procurement_stage_id' => 'nullable|integer|exists:procurement_stages,id,deleted_at,NULL',
+                        'sequence'             => 'nullable|integer|min:1',
+                        'name'                 => 'nullable|string|max:150',
+                        'duration_days'        => 'nullable|integer|min:1|max:3650',
+                        'day_type'             => 'nullable|in:calendar,working_day',
+                        'requires_file'        => 'nullable|boolean',
+                        'is_public'            => 'nullable|boolean',
+                        'gating_mode'          => 'nullable|string|in:'.$validStageGatingModes,
+                        'description'          => 'nullable|string|max:500',
+                        'is_active'            => 'nullable|boolean',
                     ];
                 } elseif ($method == 'reorder') {
                     return [

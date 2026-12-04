@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             JobTypeSeeder::class,
             JobFieldSeeder::class,
+            ProcurementStageSeeder::class,
             ProcurementMethodSeeder::class,
             UnitSeeder::class,
             ProvinceCitySeeder::class,

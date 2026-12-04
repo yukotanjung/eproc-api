@@ -9,6 +9,7 @@ use App\Models\Permission;
 use App\Models\Procurement;
 use App\Models\ProcurementMethod;
 use App\Models\ProcurementMethodStage;
+use App\Models\ProcurementStage;
 use App\Models\Qualification;
 use App\Models\Role;
 use App\Models\User;
@@ -31,55 +32,77 @@ class ProcurementScheduleTest extends ApiTestCase
             'is_active'   => true,
         ]);
 
+        $suffix = uniqid();
+        $annStage = ProcurementStage::create([
+            'code'        => 'sch_ann_' . $suffix,
+            'name'        => 'Pengumuman ' . $suffix,
+            'process_key' => 'stage.announcement',
+            'is_active'   => true,
+        ]);
+        $aanStage = ProcurementStage::create([
+            'code'        => 'sch_aan_' . $suffix,
+            'name'        => 'Aanwijzing ' . $suffix,
+            'process_key' => 'stage.aanwijzing',
+            'is_active'   => true,
+        ]);
+        $evalStage = ProcurementStage::create([
+            'code'        => 'sch_eval_' . $suffix,
+            'name'        => 'Evaluasi ' . $suffix,
+            'process_key' => 'stage.bid_evaluation',
+            'is_active'   => true,
+        ]);
+        $winStage = ProcurementStage::create([
+            'code'        => 'sch_win_' . $suffix,
+            'name'        => 'Pemenang ' . $suffix,
+            'process_key' => 'stage.winner_announcement',
+            'is_active'   => true,
+        ]);
+
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $annStage->id,
             'sequence'              => 1,
             'name'                  => 'Pengumuman',
             'duration_days'         => 3,
             'day_type'              => ProcurementMethodStage::DAY_TYPE_CALENDAR,
             'requires_file'         => false,
             'is_public'             => true,
-            'page_key'              => 'procurement/stage/pengumuman',
-            'process_key'           => 'stage.pengumuman',
             'is_active'             => true,
         ]);
 
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $aanStage->id,
             'sequence'              => 2,
             'name'                  => 'Aanwijzing',
             'duration_days'         => 3,
             'day_type'              => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
             'requires_file'         => false,
             'is_public'             => true,
-            'page_key'              => 'procurement/stage/aanwijzing',
-            'process_key'           => 'stage.aanwijzing',
             'is_active'             => true,
         ]);
 
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $evalStage->id,
             'sequence'              => 3,
             'name'                  => 'Evaluasi Internal Panitia',
             'duration_days'         => 2,
             'day_type'              => ProcurementMethodStage::DAY_TYPE_WORKING_DAY,
             'requires_file'         => true,
             'is_public'             => false,
-            'page_key'              => 'procurement/stage/evaluasi',
-            'process_key'           => 'stage.evaluasi',
             'is_active'             => true,
         ]);
 
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $winStage->id,
             'sequence'              => 4,
             'name'                  => 'Pengumuman Pemenang',
             'duration_days'         => 2,
             'day_type'              => ProcurementMethodStage::DAY_TYPE_CALENDAR,
             'requires_file'         => false,
             'is_public'             => true,
-            'page_key'              => 'procurement/stage/pemenang',
-            'process_key'           => 'stage.pemenang',
             'is_active'             => true,
         ]);
 
@@ -415,16 +438,21 @@ class ProcurementScheduleTest extends ApiTestCase
             'name'      => 'Metode Pengganti',
             'is_active' => true,
         ]);
+        $singleStage = ProcurementStage::create([
+            'code'        => 'sch_single_' . uniqid(),
+            'name'        => 'Tahap Tunggal ' . uniqid(),
+            'process_key' => 'stage.announcement',
+            'is_active'   => true,
+        ]);
         ProcurementMethodStage::create([
             'procurement_method_id' => $method2->id,
+            'procurement_stage_id'  => $singleStage->id,
             'sequence'              => 1,
             'name'                  => 'Tahap Tunggal',
             'duration_days'         => 4,
             'day_type'              => ProcurementMethodStage::DAY_TYPE_CALENDAR,
             'requires_file'         => false,
             'is_public'             => true,
-            'page_key'              => 'procurement/stage/single',
-            'process_key'           => 'stage.single',
             'is_active'             => true,
         ]);
 

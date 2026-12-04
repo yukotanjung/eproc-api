@@ -9,6 +9,7 @@ use App\Models\Procurement;
 use App\Models\ProcurementChecklistFile;
 use App\Models\ProcurementMethod;
 use App\Models\ProcurementMethodStage;
+use App\Models\ProcurementStage;
 use App\Models\Qualification;
 use App\Models\Role;
 use App\Models\User;
@@ -35,42 +36,58 @@ class ProcurementChecklistFileTest extends ApiTestCase
         $fundingSource = FundingSource::create(['name' => 'APBN CF ' . $suffix, 'is_active' => true]);
         $method = ProcurementMethod::create(['name' => 'Tender CF ' . $suffix, 'is_active' => true]);
 
+        $annStage = ProcurementStage::create([
+            'code'        => 'cf_ann_' . $suffix,
+            'name'        => 'Pengumuman ' . $suffix,
+            'process_key' => 'stage.announcement',
+            'is_active'   => true,
+        ]);
+        $qualStage = ProcurementStage::create([
+            'code'        => 'cf_qual_' . $suffix,
+            'name'        => 'Kualifikasi ' . $suffix,
+            'process_key' => 'stage.prequalification_submission',
+            'is_active'   => true,
+        ]);
+        $bidStage = ProcurementStage::create([
+            'code'        => 'cf_bid_' . $suffix,
+            'name'        => 'Penawaran ' . $suffix,
+            'process_key' => 'stage.bid_submission',
+            'is_active'   => true,
+        ]);
+
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $annStage->id,
             'sequence'              => 1,
             'name'                  => 'Pengumuman',
             'duration_days'         => 2,
             'day_type'              => 'working_day',
             'requires_file'         => false,
             'is_public'             => true,
-            'page_key'              => 'announcement',
-            'process_key'           => 'announce',
             'is_active'             => true,
         ]);
 
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $qualStage->id,
             'sequence'              => 2,
             'name'                  => 'Upload Dokumen Kualifikasi',
             'duration_days'         => 3,
             'day_type'              => 'working_day',
             'requires_file'         => true,
             'is_public'             => true,
-            'page_key'              => 'qualification_upload',
-            'process_key'           => 'upload_qualification',
             'is_active'             => true,
         ]);
 
         ProcurementMethodStage::create([
             'procurement_method_id' => $method->id,
+            'procurement_stage_id'  => $bidStage->id,
             'sequence'              => 3,
             'name'                  => 'Upload Dokumen Penawaran',
             'duration_days'         => 4,
             'day_type'              => 'working_day',
             'requires_file'         => true,
             'is_public'             => true,
-            'page_key'              => 'bid_upload',
-            'process_key'           => 'upload_bid',
             'is_active'             => true,
         ]);
 
